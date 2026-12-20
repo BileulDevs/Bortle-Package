@@ -4,16 +4,36 @@
   "description": "Bortle class, SQM and light-pollution zone for any coordinate, from David Lorenz's atlas. Works offline in Node, and in browsers and edge runtimes.",
   "license": "MIT",
   "type": "module",
+  "exports": {
+    ".": {
+      "node": {
+        "types": "./dist/node.d.ts",
+        "default": "./dist/node.js"
+      },
+      "default": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "data/grid.bin"
+  ],
   "engines": {
     "node": ">=20.19"
   },
   "scripts": {
+    "build": "tsup",
     "test": "node --test \"test/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:grid": "node scripts/build-grid.ts",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
     "tsup": "^9.0.0",
     "typescript": "^5.9.3"
-  }
+  },
+  "sideEffects": false
 }
