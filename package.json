@@ -1,0 +1,18 @@
+{
+  "name": "@bileuldevs/bortle-package",
+  "version": "0.1.0",
+  "description": "Bortle class, SQM and light-pollution zone for any coordinate, from David Lorenz's atlas. Works offline in Node, and in browsers and edge runtimes.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "tsup": "^9.0.0",
+    "typescript": "^5.9.3"
+  }
+}
