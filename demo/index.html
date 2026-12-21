@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bortle — demo</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root { color-scheme: dark; --bg: #0b0f1a; --panel: #121829; --line: #222b42; --text: #e6e9f2; --muted: #8b93a8; --accent: #7aa2ff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; display: grid; grid-template-columns: 340px 1fr; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    aside { padding: 20px; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+    h1 { margin: 0; font-size: 18px; }
+    .sub { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+    label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+    input { width: 100%; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+    button { padding: 7px 12px; border: 0; border-radius: 6px; background: var(--accent); color: #0b0f1a; font: inherit; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: wait; }
+    .card { border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+    .status { color: var(--muted); }
+    .status.error { color: #ff8a80; }
+    .big { display: flex; align-items: center; gap: 14px; }
+    .badge { width: 64px; height: 64px; border-radius: 12px; display: grid; place-items: center; font-size: 30px; font-weight: 700; border: 1px solid #ffffff22; }
+    .big strong { display: block; font-size: 16px; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 14px 0 0; }
+    dt { color: var(--muted); }
+    dd { margin: 0; font-variant-numeric: tabular-nums; }
+    .scale { display: grid; grid-template-columns: repeat(15, 1fr); gap: 2px; }
+    .scale div { height: 14px; border-radius: 2px; }
+    .scale div.on { outline: 2px solid var(--text); outline-offset: 1px; }
+    .scale-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 4px; }
+    #map { height: 100vh; background: var(--bg); }
+    .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.8) contrast(.9); }
+    footer { margin-top: auto; color: var(--muted); font-size: 12px; }
+    footer a { color: var(--accent); }
+    @media (max-width: 760px) { body { grid-template-columns: 1fr; grid-template-rows: auto 60vh; height: auto; } #map { height: 60vh; } aside { border-right: 0; } }
+  </style>
+</head>
+<body>
+  <aside>
+    <div>
+      <h1>Light pollution</h1>
+      <p class="sub">Click the map or enter coordinates.</p>
+    </div>
+
+    <form id="form">
+      <label>Latitude <input id="lat" type="number" step="any" min="-90" max="90" value="44.1" required /></label>
+      <label>Longitude <input id="lng" type="number" step="any" min="-180" max="180" value="3.6" required /></label>
+      <button id="go" disabled>OK</button>
+    </form>
+
+    <div class="card" aria-live="polite">
+      <p id="status" class="status">Loading the grid…</p>
+      <div id="result" hidden>
+        <div class="big">
+          <div id="badge" class="badge"></div>
+          <div><strong id="label"></strong><span id="coords" class="sub"></span></div>
+        </div>
+        <dl>
+          <dt>Lorenz zone</dt><dd id="zone"></dd>
+          <dt>SQM</dt><dd id="sqm"></dd>
+          <dt>Artificial ratio</dt><dd id="ratio"></dd>
+        </dl>
+      </div>
+    </div>
+
+    <div>
+      <div id="scale" class="scale" role="img" aria-label="Lorenz zone scale, from 0 to 7b"></div>
+      <div class="scale-labels"><span>0 · pristine sky</span><span>7b · inner city</span></div>
+    </div>
+
+    <footer>
+      Data: <a href="https://djlorenz.github.io/astronomy/lp/" target="_blank" rel="noopener">David Lorenz 2025 atlas</a>.
+      Bortle is an approximation derived from the zone.
+      <span id="load-time"></span>
+    </footer>
+  </aside>
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module">
+    // The lib is imported dynamically (see bottom) so a failed import shows an error instead of hanging.
+    let getSkyQuality;
+
+    // Lorenz atlas colours, zone order 0 → 7b.
+    const ZONES = ["0", "1a", "1b", "2a", "2b", "3a", "3b", "4a", "4b", "5a", "5b", "6a", "6b", "7a", "7b"];
+    const COLORS = ["#000000", "#222222", "#424242", "#142f72", "#2154d8", "#0f5714", "#1fa12a", "#6e641e", "#b8a625",
+      "#bf641e", "#fd9650", "#fb5a49", "#fb998a", "#a0a0a0", "#f2f2f2"];
+    const LABELS = { 1: "Excellent dark sky", 2: "Truly dark sky", 3: "Rural sky", 4: "Rural / suburban transition",
+      5: "Suburban sky", 6: "Bright suburban sky", 7: "Suburban / urban transition", 8: "City sky", 9: "Inner-city sky" };
+
+    const $ = (id) => document.getElementById(id);
+    $("scale").innerHTML = COLORS.map((c, i) => `<div title="Zone ${ZONES[i]}" style="background:${c}"></div>`).join("");
+
+    // Leaflet may be missing (offline, blocker): the form keeps working without the map.
+    const map = window.L && L.map("map", { worldCopyJump: true }).setView([46.5, 2.5], 6);
+    if (map) {
+      // Standard OSM tiles (no API key), darkened in CSS to match the night theme.
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 18,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      }).addTo(map);
+    }
+    const marker = map && L.circleMarker([0, 0], { radius: 7, color: "#7aa2ff", weight: 2, fillOpacity: 0.4 });
+
+    function show(lat, lng) {
+      lng = ((((lng + 180) % 360) + 360) % 360) - 180; // the map can wrap past ±180
+      let q;
+      try { q = getSkyQuality(lat, lng); }
+      catch (e) { return setStatus(e.message, true); }
+      marker?.setLatLng([lat, lng]).addTo(map);
+      $("lat").value = lat.toFixed(4);
+      $("lng").value = lng.toFixed(4);
+      const i = q ? ZONES.indexOf(q.zone) : -1;
+      [...$("scale").children].forEach((el, k) => el.classList.toggle("on", k === i));
+      if (!q) { $("result").hidden = true; return setStatus("Outside the atlas coverage (65°S → 75°N)."); }
+
+      setStatus("");
+      $("result").hidden = false;
+      $("badge").textContent = q.bortle;
+      $("badge").style.background = COLORS[i];
+      $("badge").style.color = i >= 13 || (i >= 8 && i <= 12) ? "#0b0f1a" : "#fff";
+      $("label").textContent = `Bortle ${q.bortle} · ${LABELS[q.bortle]}`;
+      $("coords").textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      $("zone").textContent = q.zone;
+      $("sqm").textContent = `${q.sqm.toFixed(2)} mag/arcsec²`;
+      $("ratio").textContent = `× ${q.ratio}`;
+    }
+
+    function setStatus(text, error = false) {
+      $("status").textContent = text;
+      $("status").hidden = !text;
+      $("status").classList.toggle("error", error);
+    }
+
+    map?.on("click", (e) => show(e.latlng.lat, e.latlng.lng));
+    $("form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const lat = Number($("lat").value), lng = Number($("lng").value);
+      show(lat, lng);
+      map?.setView([lat, lng], Math.max(map.getZoom(), 8));
+    });
+
+    try {
+      // Browsers block ES modules and fetch() on file:// pages: the page must be served over http.
+      if (!location.protocol.startsWith("http")) throw new Error("serve the page (npm run demo) instead of opening the file directly.");
+      // Relative to this page, so it works with npm run demo or any static server rooted at the repo.
+      const lib = await import(new URL("../dist/browser.js", location.href).href)
+        .catch(() => { throw new Error("dist/browser.js not found, run npm run demo (it builds the library)."); });
+      getSkyQuality = lib.getSkyQuality;
+      const t = performance.now();
+      await lib.loadGrid();
+      $("load-time").textContent = `Grid loaded in ${Math.round(performance.now() - t)} ms.`;
+      $("go").disabled = false;
+      show(Number($("lat").value), Number($("lng").value));
+    } catch (e) {
+      setStatus(`Could not load the grid: ${e.message}`, true);
+    }
+  </script>
+</body>
+</html>

@@ -37,6 +37,10 @@ Where the grid comes from, by default:
 2. **Otherwise**: the same file is fetched from jsDelivr, pinned to the package version.
 3. **Self-hosting**: copy `node_modules/@bileuldevs/bortle-package/data/grid.bin` to your server, then call `loadGrid("/grid.bin")`. You can also pass the bytes directly (`ArrayBuffer` / `Uint8Array`), which is handy in a Worker.
 
+## Demo
+
+`npm run demo`, then open http://localhost:5173: an interactive map using the browser build. Click anywhere to get the Bortle class, SQM and zone.
+
 ## API
 
 | Function | Returns |
