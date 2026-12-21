@@ -28,7 +28,8 @@
     "test": "node --test \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "build:grid": "node scripts/build-grid.ts",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+    "prepublishOnly": "npm run typecheck && npm test && npm run build",
+    "demo": "tsup && node scripts/demo.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
